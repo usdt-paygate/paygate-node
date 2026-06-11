@@ -1,0 +1,25 @@
+{
+  "name": "@openbcp/paygate",
+  "version": "0.1.0",
+  "description": "Official Node.js SDK for the openbcp USDT payment gateway",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": ["usdt", "bep20", "payment", "gateway", "crypto", "openbcp"],
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}
