@@ -1,5 +1,5 @@
 import { PayGateError, PaymentNotFoundError } from './errors.js';
-import { Invoice, CreatePaymentOptions } from './models.js';
+import { Invoice, CreatePaymentOptions, ResumePaymentResponse } from './models.js';
 
 export interface PayGateClientOptions {
   baseUrl: string;
@@ -129,5 +129,24 @@ export class PayGateClient {
       }
       await new Promise(resolve => setTimeout(resolve, pollMs));
     }
+  }
+
+  /**
+   * Resume an EXPIRED invoice with partial payment by creating a continuation
+   * invoice for the shortfall. Reuses the SAME deposit address — the customer
+   * can pay via the old QR/URL or the new payment_url. Both work.
+   *
+   * When the continuation is paid, the original invoice is automatically marked
+   * PAID via cascade and the webhook fires on the ORIGINAL invoice_id. Your
+   * webhook handler does NOT need any changes.
+   *
+   * Idempotent: calling twice returns the existing continuation with
+   * `resumed_existing: true`.
+   *
+   * Throws PayGateError if the invoice is not EXPIRED, has no partial payment,
+   * or doesn't belong to your account.
+   */
+  async resumePayment(invoiceId: number): Promise<ResumePaymentResponse> {
+    return this.request<ResumePaymentResponse>('POST', `/api/v1/payment/${invoiceId}/resume`);
   }
 }

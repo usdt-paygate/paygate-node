@@ -61,6 +61,57 @@ if (isPaid(paid)) {
 
 ---
 
+## Partial & Overpaid Payment Fields
+
+Every status response and webhook now includes amount fields so you can detect underpayment, overpayment, and partial-then-expired scenarios:
+
+```typescript
+const invoice = await client.getPaymentStatus(42);
+
+console.log(invoice.amount_usdt);       // '5.000000'   ← expected
+console.log(invoice.amount_received);   // '4.000000'   ← actually received
+console.log(invoice.shortfall);         // '1.000000'   ← still needed
+console.log(invoice.overpaid_by);       // '0.000000'   ← excess (0 when PARTIAL)
+
+import { isPaid, isPartial, isExpired, isCancelled, needsRefund } from '@openbcp/paygate';
+
+isPaid(invoice);       // true for PAID or OVERPAID — safe to fulfil
+isPartial(invoice);    // true for PARTIAL — payment incomplete, do NOT fulfil
+isExpired(invoice);    // true for EXPIRED
+isCancelled(invoice);  // true for CANCELLED
+needsRefund(invoice);  // true when EXPIRED/CANCELLED with funds received
+```
+
+---
+
+## Resume Payment
+
+When an invoice expires with a partial payment, the merchant can resume it instead of refunding — creating a continuation invoice for the shortfall that reuses the **same deposit address**:
+
+```typescript
+try {
+  await client.pollUntilPaid(42, { timeoutMs: 900_000 });
+} catch (err) {
+  // Expired — offer customer a chance to complete payment
+  const resumed = await client.resumePayment(42);
+  console.log(resumed.amount_usdt);              // '1.000000'  (just the shortfall)
+  console.log(resumed.amount_already_received);  // '4.000000'
+  console.log(resumed.payment_url);              // share with customer
+  console.log(resumed.deposit_address);          // SAME as original
+
+  await sendEmail(customer.email, {
+    subject: 'Finish your order',
+    body: `Pay the remaining ${resumed.amount_usdt} USDT here: ${resumed.payment_url}`,
+  });
+}
+```
+
+**Cascade behaviour:** when the customer pays the continuation invoice, the original invoice is automatically marked PAID and the webhook fires on the **original `invoice_id`** — your webhook handler does not need any changes.
+
+The method is idempotent: calling it twice returns the same continuation with `resumed_existing: true`.
+
+---
+
 ## Webhook Verification (Express)
 
 ```typescript
@@ -140,6 +191,7 @@ app.post(
 | `getPayment` | `(invoiceId) => Promise<Invoice>` | Yes | Fetch full invoice by ID |
 | `getPaymentStatus` | `(invoiceId) => Promise<Invoice>` | No | Public status endpoint (CORS-safe) |
 | `pollUntilPaid` | `(invoiceId, options?) => Promise<Invoice>` | Yes | Polls until PAID/OVERPAID or throws |
+| `resumePayment` | `(invoiceId) => Promise<ResumePaymentResponse>` | Yes | Resume EXPIRED-with-partial invoice — returns continuation |
 
 #### `createPayment` options (`CreatePaymentOptions`)
 
@@ -230,13 +282,26 @@ The SDK's `verifyWebhook()` rejects replays older than `maxAgeSec` (default 300 
 ## Helper Functions
 
 ```typescript
-import { isPaid, isPending, isExpired, isCancelled } from '@openbcp/paygate';
+import {
+  isPaid, isPartial, isPending, isExpired, isCancelled,
+  needsRefund, totalConfirmed,
+} from '@openbcp/paygate';
 
-isPaid(invoice)      // true for PAID or OVERPAID
-isPending(invoice)   // true for UNPAID or PARTIAL
-isExpired(invoice)   // true for EXPIRED
-isCancelled(invoice) // true for CANCELLED
+isPaid(invoice)         // true for PAID or OVERPAID — safe to fulfil
+isPartial(invoice)      // true for PARTIAL — payment incomplete
+isPending(invoice)      // true for UNPAID or PARTIAL
+isExpired(invoice)      // true for EXPIRED
+isCancelled(invoice)    // true for CANCELLED
+needsRefund(invoice)    // true when EXPIRED/CANCELLED with funds received
+totalConfirmed(invoice) // sum of confirmed tx amounts (prefers amount_received)
 ```
+
+## Multi-Wallet Payments
+
+A single invoice can receive payments from unlimited wallets. Each transaction's `from_address` is tracked separately. For refund routing:
+
+- **Underpaid + expired:** each unique sender gets their own refund record back to their wallet.
+- **Overpaid:** FIFO routing — the wallet that tipped the total past 100% gets the excess portion refunded; any later senders get refunded in full.
 
 ---
 
