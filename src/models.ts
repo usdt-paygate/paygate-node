@@ -120,3 +120,79 @@ export interface WebhookPayload {
   paid: boolean;
   paid_at: string;
 }
+
+export type RefundStatus =
+  | 'pending' | 'approved' | 'declined' | 'processing'
+  | 'sent' | 'confirmed' | 'failed' | 'resumed';
+
+export type RefundType = 'underpaid' | 'overpaid' | 'manual';
+
+export type RefundMode = 'auto' | 'manual';
+
+export interface Refund {
+  refund_id: number;
+  invoice_id: number;
+  external_id: string | null;
+  type: RefundType;
+  status: RefundStatus;
+  amount_usdt: string;             // NET refund amount
+  gross_amount_usdt: string;
+  gas_deducted_usdt: string;
+  customer_address: string | null;
+  address_unknown: boolean;
+  source_txid: string | null;       // incoming tx that triggered this refund
+  txid: string | null;              // on-chain refund txid once sent
+  decline_reason: string | null;
+  restored_from_blacklist: boolean;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface ListRefundsOptions {
+  status?: RefundStatus;
+  type?: RefundType;
+  invoice_id?: number;
+  from_date?: string;     // YYYY-MM-DD
+  to_date?: string;       // YYYY-MM-DD
+  page?: number;
+  limit?: number;
+}
+
+export interface ListRefundsResponse {
+  count: number;
+  page: number;
+  limit: number;
+  results: Refund[];
+}
+
+export interface RefundSettings {
+  underpaid_mode: RefundMode;
+  overpaid_mode: RefundMode;
+}
+
+/** Refund webhook event (discriminated by the `event` field). */
+export type RefundEvent =
+  | 'refund.approved'
+  | 'refund.sent'
+  | 'refund.declined'
+  | 'refund.failed';
+
+export interface RefundWebhookPayload {
+  event: RefundEvent;
+  refund_id: number;
+  invoice_id: number;
+  external_id: string | null;
+  type?: RefundType;
+  amount_usdt?: string;
+  gross_amount_usdt?: string;
+  gas_deducted_usdt?: string;
+  customer_address?: string | null;
+  txid?: string | null;          // refund.sent only
+  sent_at?: string;              // refund.sent only
+  approved_by?: 'auto' | 'api' | 'dashboard' | string;
+  approved_at?: string;
+  declined_at?: string;
+  reason?: string;
+  will_retry?: boolean;
+  next_retry_at?: string;
+}

@@ -1,5 +1,8 @@
 import { PayGateError, PaymentNotFoundError } from './errors.js';
-import { Invoice, CreatePaymentOptions, ResumePaymentResponse } from './models.js';
+import {
+  Invoice, CreatePaymentOptions, ResumePaymentResponse,
+  Refund, ListRefundsOptions, ListRefundsResponse, RefundSettings, RefundMode,
+} from './models.js';
 
 export interface PayGateClientOptions {
   baseUrl: string;
@@ -146,5 +149,69 @@ export class PayGateClient {
    */
   async resumePayment(invoiceId: number): Promise<ResumePaymentResponse> {
     return this.request<ResumePaymentResponse>('POST', `/api/v1/payment/${invoiceId}/resume`);
+  }
+
+  // ── Refund API ──────────────────────────────────────────────────────────
+
+  /**
+   * List refunds for the authenticated merchant with optional filters.
+   * For multi-tenant platforms — automate refund approval/decline end-to-end
+   * without touching the dashboard.
+   */
+  async listRefunds(options?: ListRefundsOptions): Promise<ListRefundsResponse> {
+    const qs = new URLSearchParams();
+    qs.set('page',  String(options?.page  ?? 1));
+    qs.set('limit', String(options?.limit ?? 50));
+    if (options?.status)     qs.set('status', options.status);
+    if (options?.type)       qs.set('type', options.type);
+    if (options?.invoice_id) qs.set('invoice_id', String(options.invoice_id));
+    if (options?.from_date)  qs.set('from_date', options.from_date);
+    if (options?.to_date)    qs.set('to_date', options.to_date);
+    return this.request<ListRefundsResponse>('GET', `/api/v1/refunds?${qs.toString()}`);
+  }
+
+  /** Retrieve a single refund with full detail. */
+  async getRefund(refundId: number): Promise<Refund> {
+    const body = await this.request<{ status: string; refund: Refund }>(
+      'GET', `/api/v1/refunds/${refundId}`,
+    );
+    return body.refund;
+  }
+
+  /** Approve a pending or failed refund — queues for tonight's batch. */
+  async approveRefund(refundId: number): Promise<Refund> {
+    const body = await this.request<{ status: string; refund: Refund }>(
+      'POST', `/api/v1/refunds/${refundId}/approve`,
+    );
+    return body.refund;
+  }
+
+  /** Decline a pending refund — moves to blacklist. Accepts optional reason. */
+  async declineRefund(refundId: number, reason?: string): Promise<Refund> {
+    const body = await this.request<{ status: string; refund: Refund }>(
+      'POST', `/api/v1/refunds/${refundId}/decline`, reason ? { reason } : {},
+    );
+    return body.refund;
+  }
+
+  /** Restore a blacklisted refund — re-queues for next midnight batch. */
+  async restoreRefund(refundId: number): Promise<Refund> {
+    const body = await this.request<{ status: string; refund: Refund }>(
+      'POST', `/api/v1/refunds/${refundId}/restore`,
+    );
+    return body.refund;
+  }
+
+  /** Read current per-type refund mode (underpaid + overpaid). */
+  async getRefundSettings(): Promise<RefundSettings> {
+    return this.request<RefundSettings>('GET', '/api/v1/settings/refunds');
+  }
+
+  /** Update per-type refund mode. Each accepts 'auto' or 'manual'. */
+  async updateRefundSettings(opts: { underpaid_mode?: RefundMode; overpaid_mode?: RefundMode }): Promise<RefundSettings> {
+    if (!opts.underpaid_mode && !opts.overpaid_mode) {
+      throw new Error('At least one of underpaid_mode or overpaid_mode is required');
+    }
+    return this.request<RefundSettings>('POST', '/api/v1/settings/refunds', opts);
   }
 }

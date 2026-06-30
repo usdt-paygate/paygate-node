@@ -306,3 +306,68 @@ A single invoice can receive payments from unlimited wallets. Each transaction's
 ## License
 
 MIT — see [LICENSE](LICENSE) for details.
+
+## Refund API (Multi-Tenant Platforms)
+
+For SaaS/platform merchants managing payments on behalf of many tenants, the Refund API lets you automate refund approval/decline/notification end-to-end without touching the dashboard.
+
+```typescript
+// List pending underpaid refunds
+const { count, results } = await client.listRefunds({ status: 'pending', type: 'underpaid' });
+console.log(count, 'pending');
+
+// Auto-approve every pending refund programmatically
+for (const r of results) {
+  await client.approveRefund(r.refund_id);
+}
+
+// Configure per-type mode (recommended for platforms):
+//   underpaid → auto  (no debate, just refund)
+//   overpaid  → manual (may want to offer credit instead)
+await client.updateRefundSettings({
+  underpaid_mode: 'auto',
+  overpaid_mode: 'manual',
+});
+
+// Decline with reason
+await client.declineRefund(123, 'Customer requested credit instead');
+```
+
+### Refund Webhook Events
+
+In addition to invoice webhooks, openbcp fires `refund.approved`, `refund.sent`, `refund.declined`, and `refund.failed` events using the same HMAC signature scheme. Discriminate by the `event` field in the payload:
+
+```typescript
+import type { RefundWebhookPayload, Invoice } from '@openbcp/paygate';
+
+const data = JSON.parse(req.body.toString('utf8')) as RefundWebhookPayload | Invoice;
+
+if ('event' in data && data.event?.startsWith('refund.')) {
+  switch (data.event) {
+    case 'refund.sent':
+      await markRefunded(data.invoice_id, data.txid!);
+      await notifyTenant(data.external_id, data.amount_usdt!);
+      break;
+    case 'refund.failed':
+      await alertOps(data.refund_id, data.reason!);
+      break;
+  }
+} else {
+  // Invoice webhook — existing handler
+  await handleInvoiceStatus(data as Invoice);
+}
+
+res.sendStatus(202);
+```
+
+### Refund API methods
+
+| Method | Description |
+|---|---|
+| `listRefunds(options?)` | List refunds with filters: `status`, `type`, `invoice_id`, `from_date`, `to_date`, `page`, `limit` |
+| `getRefund(refundId)` | Single refund detail incl. on-chain txid |
+| `approveRefund(refundId)` | Approve a pending/failed refund |
+| `declineRefund(refundId, reason?)` | Decline (move to blacklist) with optional reason |
+| `restoreRefund(refundId)` | Restore a blacklisted refund |
+| `getRefundSettings()` | Read per-type refund mode |
+| `updateRefundSettings({ underpaid_mode?, overpaid_mode? })` | Update per-type refund mode |
