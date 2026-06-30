@@ -84,9 +84,12 @@ export interface CreatePaymentOptions {
   external_id?: string;
   callback_url?: string;
   success_url?: string;
+  /**
+   * Arbitrary JSON dict stored with the invoice. Use this for custom merchant
+   * data, including any original fiat reference price for your own bookkeeping
+   * (e.g. {"price_eur": 30}). openbcp always charges in USDT.
+   */
   metadata?: Record<string, unknown>;
-  amount_fiat?: number;
-  fiat_currency?: string;
 }
 
 /** Response from POST /api/v1/payment/:id/resume */

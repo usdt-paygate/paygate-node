@@ -69,8 +69,6 @@ export class PayGateClient {
     if (options?.callback_url !== undefined) payload.callback_url = options.callback_url;
     if (options?.success_url !== undefined) payload.success_url = options.success_url;
     if (options?.metadata !== undefined) payload.metadata = options.metadata;
-    if (options?.amount_fiat !== undefined) payload.amount_fiat = options.amount_fiat;
-    if (options?.fiat_currency !== undefined) payload.fiat_currency = options.fiat_currency;
 
     return this.request<Invoice>('POST', '/api/v1/payment', payload);
   }

@@ -200,9 +200,7 @@ app.post(
 | `external_id` | `string` | Your internal order/reference ID |
 | `callback_url` | `string` | URL the gateway POSTs webhook events to |
 | `success_url` | `string` | URL customer is redirected to after payment |
-| `metadata` | `Record<string, unknown>` | Arbitrary key/value data stored on the invoice |
-| `amount_fiat` | `number` | Fiat amount (gateway converts to USDT) |
-| `fiat_currency` | `string` | ISO 4217 code, e.g. `USD`, `EUR` |
+| `metadata` | `Record<string, unknown>` | Arbitrary key/value data stored on the invoice. Use this for any custom merchant data including original fiat reference price (e.g. `{ price_eur: 30 }`). |
 
 #### `pollUntilPaid` options
 
